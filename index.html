@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>혈당계 표준곡선 시뮬레이터 | 바이오이노 홍사민</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Malgun Gothic', -apple-system, sans-serif;
+    background: #f4f6f9;
+    color: #1a2533;
+    line-height: 1.6;
+    padding: 20px;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  header {
+    background: #1B3A6B;
+    color: #fff;
+    padding: 28px 32px;
+    border-radius: 12px 12px 0 0;
+  }
+  header h1 { font-size: 22px; margin-bottom: 6px; }
+  header p { font-size: 14px; opacity: 0.85; }
+  .panel {
+    background: #fff;
+    padding: 28px 32px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .panel:last-child { border-radius: 0 0 12px 12px; }
+  .section-title {
+    font-size: 17px; font-weight: 700; color: #1B3A6B;
+    margin: 8px 0 16px; padding-bottom: 8px;
+    border-bottom: 2px solid #e8eef4;
+  }
+  .intro { font-size: 13px; color: #5a6b7d; margin-bottom: 18px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  th, td { padding: 8px 10px; text-align: center; font-size: 13px; border-bottom: 1px solid #e8eef4; }
+  th { background: #f0f4f8; color: #44586c; font-weight: 600; }
+  input[type=number] {
+    width: 64px; padding: 6px; border: 1px solid #cfd9e3;
+    border-radius: 6px; text-align: center; font-size: 13px;
+  }
+  input[type=number]:focus { outline: none; border-color: #1B3A6B; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-left: 4px; }
+  .badge-exp { background: #dbeafe; color: #1e40af; }
+  .badge-sim { background: #fef3c7; color: #92660b; }
+  .run-btn {
+    display: block; width: 100%; padding: 13px;
+    background: #1B3A6B; color: #fff; border: none;
+    border-radius: 8px; font-size: 15px; font-weight: 600;
+    cursor: pointer; margin-top: 16px; transition: background 0.2s;
+  }
+  .run-btn:hover { background: #14294d; }
+  .results { display: none; margin-top: 8px; }
+  .metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .metric-card { background: #f7f9fb; border-radius: 8px; padding: 14px; }
+  .metric-label { font-size: 12px; color: #5a6b7d; margin-bottom: 5px; }
+  .metric-val { font-size: 19px; font-weight: 700; color: #1a2533; }
+  .metric-val.good { color: #0f7b3f; }
+  .metric-val.warn { color: #b45309; }
+  .alert { border-radius: 8px; padding: 12px 16px; font-size: 13px; margin-bottom: 18px; }
+  .alert-ok { background: #dcfce7; color: #166534; }
+  .alert-warn { background: #fef3c7; color: #92660b; }
+  .chart-box { position: relative; height: 360px; margin: 16px 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: #5a6b7d; margin-bottom: 8px; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .tri { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 11px solid #BA7517; display: inline-block; }
+  .line-d { width: 18px; height: 0; border-top: 2px dashed; display: inline-block; }
+  .story { background: #f7f9fb; border-left: 3px solid #1B3A6B; padding: 14px 18px; font-size: 13px; color: #44586c; margin-top: 16px; border-radius: 0 6px 6px 0; }
+  footer { text-align: center; font-size: 12px; color: #99a5b3; margin-top: 24px; padding: 16px; }
+  .pass { color: #0f7b3f; }
+  .fail { color: #c0392b; }
+  @media (max-width: 600px) {
+    .metric-grid { grid-template-columns: repeat(2, 1fr); }
+    header, .panel { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>혈당계 표준곡선 시뮬레이터</h1>
+    <p>모의체액 내 포도당 바이오마커 정량분석 · 충남고 바이오이노 30625 홍사민</p>
+  </header>
+
+  <div class="panel">
+    <div class="section-title">실험 측정값 입력 <span class="badge badge-exp">실험</span></div>
+    <p class="intro">L1, L3, L4 세 농도를 직접 측정한 값을 입력하세요. 각 시료당 3회 반복 측정값을 입력하면 평균이 자동 계산됩니다.</p>
+    <table>
+      <thead>
+        <tr><th>시료</th><th>이론 농도 (mg/dL)</th><th>1회</th><th>2회</th><th>3회</th><th>평균</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>L1</b></td><td>60</td>
+          <td><input type="number" id="l1m1" value="58"></td>
+          <td><input type="number" id="l1m2" value="61"></td>
+          <td><input type="number" id="l1m3" value="57"></td>
+          <td id="l1avg">—</td>
+        </tr>
+        <tr>
+          <td><b>L3</b></td><td>126</td>
+          <td><input type="number" id="l3m1" value="122"></td>
+          <td><input type="number" id="l3m2" value="125"></td>
+          <td><input type="number" id="l3m3" value="123"></td>
+          <td id="l3avg">—</td>
+        </tr>
+        <tr>
+          <td><b>L4</b></td><td>200</td>
+          <td><input type="number" id="l4m1" value="193"></td>
+          <td><input type="number" id="l4m2" value="196"></td>
+          <td><input type="number" id="l4m3" value="191"></td>
+          <td id="l4avg">—</td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="font-size:12px; color:#99a5b3;">※ 기본값은 예시 데이터입니다. 실제 측정값으로 교체하세요.</p>
+    <button class="run-btn" onclick="runAnalysis()">분석 실행 — 회귀식 산출 및 시뮬레이션 확장 ↗</button>
+  </div>
+
+  <div class="panel results" id="results">
+    <div class="section-title">회귀 분석 결과</div>
+    <div class="metric-grid">
+      <div class="metric-card"><div class="metric-label">선형 회귀식</div><div class="metric-val" id="reg-eq" style="font-size:14px;">—</div></div>
+      <div class="metric-card"><div class="metric-label">결정계수 R²</div><div class="metric-val" id="reg-r2">—</div></div>
+      <div class="metric-card"><div class="metric-label">기울기</div><div class="metric-val" id="reg-slope" style="font-size:14px;">—</div></div>
+      <div class="metric-card"><div class="metric-label">LOD (제조사 기준)</div><div class="metric-val good">20 mg/dL</div></div>
+    </div>
+    <div id="alert" class="alert"></div>
+
+    <div class="section-title">확장 시뮬레이션 — L2, L5 예측 <span class="badge badge-sim">시뮬레이션</span></div>
+    <p class="intro">실험 범위(60~200 mg/dL) 외 구간인 L2(90)와 L5(300)를 회귀식으로 외삽 예측합니다.</p>
+    <table>
+      <thead>
+        <tr><th>시료</th><th>이론 농도</th><th>구분</th><th>측정/예측값</th><th>오차율</th><th>판정</th></tr>
+      </thead>
+      <tbody id="full-table"></tbody>
+    </table>
+
+    <div class="section-title" style="margin-top:24px;">표준곡선</div>
+    <div class="legend">
+      <span><span class="dot" style="background:#185FA5;"></span>실험값 (L1, L3, L4)</span>
+      <span><span class="tri"></span>시뮬레이션 예측값 (L2, L5)</span>
+      <span><span class="line-d" style="border-color:#185FA5;"></span>회귀선</span>
+      <span><span class="line-d" style="border-color:#999;"></span>이상적 기준선 (y=x)</span>
+    </div>
+    <div class="chart-box"><canvas id="chart"></canvas></div>
+
+    <div class="story" id="story"></div>
+  </div>
+
+  <footer>혈당계 표준곡선 시뮬레이터 · 선형회귀 기반 정량분석 모델 · 2025</footer>
+</div>
+
+<script>
+let chart = null;
+const avg = (a,b,c) => (a+b+c)/3;
+const getVal = id => parseFloat(document.getElementById(id).value) || 0;
+
+function linReg(xs, ys) {
+  const n = xs.length;
+  const sx = xs.reduce((a,b)=>a+b,0), sy = ys.reduce((a,b)=>a+b,0);
+  const sxy = xs.reduce((a,b,i)=>a+b*ys[i],0), sx2 = xs.reduce((a,b)=>a+b*b,0);
+  const slope = (n*sxy - sx*sy)/(n*sx2 - sx*sx);
+  const intercept = (sy - slope*sx)/n;
+  const ym = sy/n;
+  const ssTot = ys.reduce((a,b)=>a+(b-ym)**2,0);
+  const ssRes = ys.reduce((a,b,i)=>a+(b-(slope*xs[i]+intercept))**2,0);
+  return { slope, intercept, r2: 1 - ssRes/ssTot };
+}
+
+function runAnalysis() {
+  const l1 = avg(getVal('l1m1'),getVal('l1m2'),getVal('l1m3'));
+  const l3 = avg(getVal('l3m1'),getVal('l3m2'),getVal('l3m3'));
+  const l4 = avg(getVal('l4m1'),getVal('l4m2'),getVal('l4m3'));
+  document.getElementById('l1avg').textContent = l1.toFixed(1);
+  document.getElementById('l3avg').textContent = l3.toFixed(1);
+  document.getElementById('l4avg').textContent = l4.toFixed(1);
+
+  const xs = [60,126,200], ys = [l1,l3,l4];
+  const { slope, intercept, r2 } = linReg(xs, ys);
+  const predict = x => slope*x + intercept;
+  const l2p = predict(90), l5p = predict(300);
+
+  document.getElementById('reg-eq').textContent = `y = ${slope.toFixed(3)}x ${intercept>=0?'+':'−'} ${Math.abs(intercept).toFixed(2)}`;
+  const r2el = document.getElementById('reg-r2');
+  r2el.textContent = r2.toFixed(4);
+  r2el.className = 'metric-val ' + (r2>=0.99?'good':'warn');
+  document.getElementById('reg-slope').textContent = slope.toFixed(3);
+
+  const alertEl = document.getElementById('alert');
+  if (r2 >= 0.99) {
+    alertEl.className = 'alert alert-ok';
+    alertEl.textContent = `R² = ${r2.toFixed(4)} — 높은 선형성 확인. 회귀 모델 외삽 타당성 양호.`;
+  } else {
+    alertEl.className = 'alert alert-warn';
+    alertEl.textContent = `⚠ R² = ${r2.toFixed(4)} — 선형성이 낮습니다. 측정값 또는 실험 오차 원인(온도, 스트립 상태 등)을 재확인하세요.`;
+  }
+
+  const concs = [60,90,126,200,300];
+  const labels = ['L1 (60)','L2 (90)','L3 (126)','L4 (200)','L5 (300)'];
+  const types = ['실험','시뮬레이션','실험','실험','시뮬레이션'];
+  const vals = [l1,l2p,l3,l4,l5p];
+  const errs = vals.map((v,i)=>(v-concs[i])/concs[i]*100);
+
+  const tb = document.getElementById('full-table');
+  tb.innerHTML = '';
+  vals.forEach((v,i) => {
+    const e = errs[i], pass = Math.abs(e)<=15;
+    const ec = Math.abs(e)<=5?'#0f7b3f':Math.abs(e)<=15?'#b45309':'#c0392b';
+    tb.innerHTML += `<tr>
+      <td><b>${labels[i]}</b></td><td>${concs[i]} mg/dL</td>
+      <td><span class="badge ${types[i]==='실험'?'badge-exp':'badge-sim'}">${types[i]}</span></td>
+      <td>${v.toFixed(1)} mg/dL</td>
+      <td style="color:${ec}">${e.toFixed(1)}%</td>
+      <td class="${pass?'pass':'fail'}">${pass?'✓ 충족':'✗ 초과'}</td>
+    </tr>`;
+  });
+
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById('chart'), {
+    type: 'scatter',
+    data: { datasets: [
+      { label:'실험값', data:[{x:60,y:l1},{x:126,y:l3},{x:200,y:l4}], backgroundColor:'#185FA5', pointRadius:7 },
+      { label:'예측값', data:[{x:90,y:l2p},{x:300,y:l5p}], backgroundColor:'#BA7517', pointRadius:7, pointStyle:'triangle' },
+      { label:'회귀선', type:'line', data:[{x:50,y:predict(50)},{x:310,y:predict(310)}], borderColor:'#185FA5', borderWidth:1.5, borderDash:[4,4], pointRadius:0 },
+      { label:'y=x', type:'line', data:[{x:50,y:50},{x:310,y:310}], borderColor:'#999', borderWidth:1, borderDash:[2,4], pointRadius:0 }
+    ]},
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>`(${c.parsed.x}, ${c.parsed.y.toFixed(1)}) mg/dL`}} },
+      scales:{
+        x:{ title:{display:true,text:'이론 농도 (mg/dL)'}, min:40, max:320 },
+        y:{ title:{display:true,text:'측정/예측값 (mg/dL)'}, min:40, max:320 }
+      }
+    }
+  });
+
+  const slopeDesc = slope < 0.95
+    ? `기울기 ${slope.toFixed(3)}로 매트릭스 효과에 의한 체계적 과소평가가 관찰되었다.`
+    : `기울기 ${slope.toFixed(3)}로 이상적 선형 반응에 가깝다.`;
+  document.getElementById('story').innerHTML = `<b>보고서 서술 참고</b><br>
+    L1(60), L3(126), L4(200) mg/dL 세 농도의 실험 결과로 선형 회귀식 <i>y = ${slope.toFixed(3)}x ${intercept>=0?'+':'−'} ${Math.abs(intercept).toFixed(2)}</i> (R² = ${r2.toFixed(4)})를 산출하였다. ${slopeDesc}
+    실험 범위 외 구간인 L2(90)와 L5(300)는 회귀식의 외삽으로 예측하였으며, 오차율은 각각 ${errs[1].toFixed(1)}%, ${errs[4].toFixed(1)}%로
+    ISO 15197 허용 기준(±15%) ${Math.abs(errs[1])<=15&&Math.abs(errs[4])<=15?'내에 있어 외삽 모델의 신뢰도를 확인하였다':'을 초과하여 외삽의 한계를 확인하였다'}.`;
+
+  document.getElementById('results').style.display = 'block';
+}
+
+window.onload = runAnalysis;
+</script>
+</body>
+</html>
